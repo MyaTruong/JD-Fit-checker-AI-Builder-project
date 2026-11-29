@@ -1,5 +1,5 @@
 .app {
-  max-width: 960px;
+  max-width: var(--size-container-max);
   margin: 0 auto;
   padding: var(--space-4) var(--space-3);
   text-align: left;
@@ -30,7 +30,7 @@
 .panel {
   flex: 1 1 320px;
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  border: var(--border-width-default) solid var(--color-border);
   border-radius: var(--radius-lg);
   padding: var(--space-2);
 }
@@ -49,11 +49,11 @@
 
 .toggle-button {
   font-family: var(--font-body);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--font-size-13);
+  font-weight: var(--font-weight-medium);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
+  border: var(--border-width-default) solid var(--color-border);
   background: transparent;
   color: var(--color-accent);
   cursor: pointer;
@@ -67,11 +67,11 @@
 .text-input {
   width: 100%;
   box-sizing: border-box;
-  font: 15px/1.5 var(--font-body);
+  font: var(--font-size-15)/1.5 var(--font-body);
   color: var(--color-text);
   padding: var(--space-2);
   border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
+  border: var(--border-width-default) solid var(--color-border);
   background: var(--color-surface);
   resize: vertical;
 }
@@ -85,23 +85,23 @@
 .file-input {
   width: 100%;
   font-family: var(--font-body);
-  font-size: 14px;
+  font-size: var(--font-size-14);
 }
 
 .file-error-text {
   color: var(--color-skip);
-  font-size: 13px;
+  font-size: var(--font-size-13);
   margin-top: var(--space-1);
 }
 
 .analyze-button {
   align-self: center;
   font-family: var(--font-heading);
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--font-size-16);
+  font-weight: var(--font-weight-semibold);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-sm);
-  color: #ffffff;
+  color: var(--color-on-accent);
   background: var(--color-accent);
   border: none;
   cursor: pointer;
@@ -109,7 +109,7 @@
 }
 
 .analyze-button:hover {
-  background: #2f47ad;
+  background: var(--color-accent-hover);
 }
 
 .analyze-button:disabled {
@@ -135,7 +135,7 @@
   max-width: 100%;
   max-height: 240px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
+  border: var(--border-width-default) solid var(--color-border);
 }
 
 .thumbnail-grid {
@@ -156,7 +156,7 @@
   height: 100%;
   object-fit: cover;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
+  border: var(--border-width-default) solid var(--color-border);
 }
 
 .thumbnail-remove {
@@ -166,11 +166,11 @@
   width: 24px;
   height: 24px;
   line-height: 22px;
-  border-radius: 50%;
-  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  border: var(--border-width-default) solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text);
-  font-size: 14px;
+  font-size: var(--font-size-14);
   padding: 0;
   cursor: pointer;
 }
@@ -189,7 +189,7 @@
   padding: var(--space-3);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  border: var(--border-width-default) solid var(--color-border);
 }
 
 .fit-score-arc-ring {
@@ -228,8 +228,8 @@
 
 .fit-score-arc-value {
   font-family: var(--font-heading);
-  font-weight: 700;
-  font-size: 26px;
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-26);
   color: var(--color-text);
 }
 
@@ -240,14 +240,14 @@
 }
 
 .fit-score-arc-caption {
-  font-size: 13px;
+  font-size: var(--font-size-13);
   color: var(--color-text-muted);
 }
 
 .fit-score-arc-decision {
   font-family: var(--font-heading);
-  font-weight: 700;
-  font-size: 24px;
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-24);
 }
 
 .fit-score-arc.decision-apply .fit-score-arc-progress,
@@ -275,7 +275,7 @@
 
 .table-wrapper {
   border-radius: var(--radius-lg);
-  border: 1px solid var(--color-border);
+  border: var(--border-width-default) solid var(--color-border);
   overflow: hidden;
 }
 
@@ -286,11 +286,11 @@
 
 .requirements-table th,
 .requirements-table td {
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: var(--border-width-default) solid var(--color-border);
   padding: var(--space-2);
   text-align: left;
   vertical-align: top;
-  font-size: 15px;
+  font-size: var(--font-size-15);
 }
 
 .requirements-table tr:last-child td {
@@ -299,8 +299,8 @@
 
 .requirements-table th {
   font-family: var(--font-heading);
-  font-weight: 600;
-  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-13);
   background: var(--color-bg);
 }
 
@@ -319,7 +319,7 @@
 .strengths li,
 .gaps li {
   margin-bottom: var(--space-1);
-  font-size: 15px;
+  font-size: var(--font-size-15);
 }
 
 .strength-why {
@@ -327,7 +327,7 @@
 }
 
 .gap-action {
-  font-size: 13px;
+  font-size: var(--font-size-13);
   color: var(--color-text-muted);
   margin-top: 2px;
 }
@@ -339,11 +339,11 @@
 
 .copy-button {
   font-family: var(--font-body);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--font-size-14);
+  font-weight: var(--font-weight-medium);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
-  border: 1px solid var(--color-accent);
+  border: var(--border-width-default) solid var(--color-accent);
   background: var(--color-accent-soft);
   color: var(--color-accent);
   cursor: pointer;
@@ -351,7 +351,7 @@
 
 .copy-button:hover {
   background: var(--color-accent);
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 @media (max-width: 640px) {
@@ -367,6 +367,6 @@
   .requirements-table th,
   .requirements-table td {
     padding: var(--space-1);
-    font-size: 14px;
+    font-size: var(--font-size-14);
   }
 }
