@@ -78,8 +78,14 @@ export const ERRORS = {
   scanned_pdf: {
     kind: 'info',
     stage: 'read',
-    title: (d) => `Đây là file scan, app đã chuyển thành ${d.count} ảnh để đọc.`,
-    body: () => 'Bạn không cần làm gì thêm.',
+    title: (d) =>
+      d.pages > d.count
+        ? `File scan có ${d.pages} trang, app chỉ đọc ${d.count} trang đầu.`
+        : `Đây là file scan, app đã chuyển thành ${d.count} ảnh để đọc.`,
+    body: (d) =>
+      d.pages > d.count
+        ? `Nếu nội dung quan trọng nằm ở trang ${d.count + 1} trở đi, hãy dán text thay thế.`
+        : 'Bạn không cần làm gì thêm.',
     primary: null,
     secondary: [
       { action: 'view_images', label: 'Xem ảnh' },

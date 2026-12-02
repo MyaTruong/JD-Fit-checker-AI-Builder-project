@@ -135,7 +135,7 @@ export function useInputField(field, { showToast }) {
             scanned: true,
             showImages: false,
             file: { ...s.file, pages: result.pages },
-            error: { type: 'scanned_pdf', data: { count: images.length } },
+            error: { type: 'scanned_pdf', data: { count: images.length, pages: result.pages } },
           }))
           return
         }
