@@ -18,7 +18,7 @@ The Analyze button stays disabled until both fields are ready (no `missing_field
 | unknown_read / unknown_image | error (fallback) | replace_file / replace_images | paste_text (+ capture_pages) |
 | network_error / unknown_analysis | page banner | retry | none |
 
-Unknown errors always send `raw_code` in `error_shown`.
+Unknown errors always send `raw_code` in `error_shown`, `extract_failed` and `analysis_failed` (one property name everywhere; there is no `raw_error`).
 
 ## Tracking (`src/lib/analytics.js`)
 

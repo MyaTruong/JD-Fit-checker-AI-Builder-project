@@ -152,7 +152,7 @@ export function useInputField(field, { showToast }) {
           field,
           file_type: fileType,
           reason: code === 'unknown_read' ? 'unknown' : code,
-          raw_error: code === 'unknown_read' ? raw || 'unknown' : undefined,
+          raw_code: code === 'unknown_read' ? raw || 'unknown' : undefined,
         })
         setState((s) => ({ ...s, reading: null, error: { type: code, data: { raw } } }))
       }
@@ -202,7 +202,7 @@ export function useInputField(field, { showToast }) {
           field,
           file_type: failure.kind,
           reason: 'unknown',
-          raw_error: failure.raw || 'unknown',
+          raw_code: failure.raw || 'unknown',
           size_kb: sizeKb(failure.size),
         })
       }
