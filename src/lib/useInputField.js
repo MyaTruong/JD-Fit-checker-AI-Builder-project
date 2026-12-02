@@ -82,6 +82,16 @@ export function useInputField(field, { showToast }) {
 
       const base = { ...EMPTY_FIELD, source: 'file', file: { name: file.name, kind: detected.kind, size: file.size } }
 
+      // F15: a 0-byte file has no signature to sniff, so it must not fall
+      // through to "unsupported format".
+      if (file.size === 0) {
+        track('extract_failed', { field, file_type: extensionOf(file).replace('.', '') || 'other', reason: 'empty_file' })
+        replaceWithUndo(
+          { ...base, error: { type: 'empty_file', data: {} } },
+          { context: 'replace', message: 'Đã thay nội dung cũ', toSource: 'file' }
+        )
+        return
+      }
       if (detected.kind === 'other') {
         const ext = detected.realExt || extensionOf(file)
         track('extract_failed', { field, file_type: ext.replace('.', '') || 'other', reason: 'unsupported_format' })
