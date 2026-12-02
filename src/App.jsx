@@ -1,168 +1,214 @@
-import { useCallback, useState } from 'react'
-import JDInput from './components/JDInput'
-import ProfileInput from './components/ProfileInput'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import InputPanel from './components/InputPanel'
 import ResultsSection from './components/ResultsSection'
 import { analyzeJDFit } from './lib/claudeApi'
-import { estimateBase64Bytes, MAX_TOTAL_IMAGE_BYTES } from './lib/fileToBase64'
+import { MAX_TOTAL_IMAGE_BYTES } from './lib/fileToBase64'
 import { track } from './lib/analytics'
+import { ANALYSIS_ERRORS, isBlocking } from './lib/errorCatalog'
+import { fieldPayload, fieldReady, imageBytes, useInputField } from './lib/useInputField'
 import './App.css'
 
-// 'file' (PDF/DOCX upload) is a UI-only mode: FileUploadField already
-// turned the file into plain text by the time Analyze is clicked, so it's
-// sent to /api/analyze as 'text' — analyzeCore.js and the result schema
-// are unchanged.
-function toApiMode(mode) {
-  return mode === 'file' ? 'text' : mode
+const TOAST_MS = 5000
+
+// F17: a long analysis should never look frozen.
+const LOADING_STEPS = [
+  { after: 0, text: 'Đang đọc JD và CV…' },
+  { after: 5000, text: 'Đang so khớp yêu cầu của JD với kinh nghiệm của bạn…' },
+  { after: 15000, text: 'Đang viết kết quả. JD dài có thể mất tới 1 phút.' },
+]
+
+function useLoadingText(loading) {
+  const [text, setText] = useState(LOADING_STEPS[0].text)
+  useEffect(() => {
+    if (!loading) return undefined
+    setText(LOADING_STEPS[0].text)
+    const timers = LOADING_STEPS.slice(1).map((s) => setTimeout(() => setText(s.text), s.after))
+    return () => timers.forEach(clearTimeout)
+  }, [loading])
+  return text
 }
 
 function App() {
-  const [jdMode, setJdMode] = useState('text')
-  const [jdText, setJdText] = useState('')
-  const [jdImages, setJdImages] = useState([])
+  // ---------- undo toast ----------
+  const [toast, setToast] = useState(null) // { id, message, onUndo }
+  const toastTimer = useRef(null)
+  const showToast = useCallback(({ message, onUndo }) => {
+    clearTimeout(toastTimer.current)
+    const id = Date.now()
+    setToast({ id, message, onUndo })
+    toastTimer.current = setTimeout(() => setToast((t) => (t?.id === id ? null : t)), TOAST_MS)
+  }, [])
+  useEffect(() => () => clearTimeout(toastTimer.current), [])
 
-  const [profileMode, setProfileMode] = useState('text')
-  const [profileText, setProfileText] = useState('')
-  const [profileImages, setProfileImages] = useState([])
+  const jd = useInputField('jd', { showToast })
+  const cv = useInputField('cv', { showToast })
 
+  // ---------- F13: total image size across both fields ----------
+  const jdBytes = imageBytes(jd.state)
+  const cvBytes = imageBytes(cv.state)
+  const totalBytes = jdBytes + cvBytes
+  const overLimit = totalBytes > MAX_TOTAL_IMAGE_BYTES
+  const sizeErr = overLimit
+    ? { type: 'images_total_too_large', data: { total: totalBytes, over: totalBytes - MAX_TOTAL_IMAGE_BYTES } }
+    : null
+  // Show it once, on the field holding the most image data.
+  const jdSizeError = sizeErr && jdBytes >= cvBytes && !jd.state.error ? sizeErr : null
+  const cvSizeError = sizeErr && cvBytes > jdBytes && !cv.state.error ? sizeErr : null
+
+  const jdBlocking = isBlocking(jd.state.error?.type) || !!jdSizeError
+  const cvBlocking = isBlocking(cv.state.error?.type) || !!cvSizeError
+  const ready = fieldReady(jd.state, jdBlocking) && fieldReady(cv.state, cvBlocking) && !overLimit
+
+  // ---------- analyze ----------
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const [analysisError, setAnalysisError] = useState(null) // { code, message }
   const [result, setResult] = useState(null)
+  const [lastPayload, setLastPayload] = useState(null)
+  const loadingText = useLoadingText(loading)
+  const bannerShownAt = useRef(null)
 
-  // True while a field's PDF/DOCX upload is extracting, or sitting in an
-  // unresolved error state — the Analyze button stays disabled until it
-  // clears, so a stale/partial file can never be submitted.
-  const [jdFileBusy, setJdFileBusy] = useState(false)
-  const [profileFileBusy, setProfileFileBusy] = useState(false)
-  const handleJdFileBusyChange = useCallback((busy) => setJdFileBusy(busy), [])
-  const handleProfileFileBusyChange = useCallback((busy) => setProfileFileBusy(busy), [])
-
-  function handleAddJdImages(newImages) {
-    setJdImages((prev) => [...prev, ...newImages])
-  }
-
-  function handleRemoveJdImage(index) {
-    setJdImages((prev) => prev.filter((_, i) => i !== index))
-  }
-
-  function handleAddProfileImages(newImages) {
-    setProfileImages((prev) => [...prev, ...newImages])
-  }
-
-  function handleRemoveProfileImage(index) {
-    setProfileImages((prev) => prev.filter((_, i) => i !== index))
-  }
-
-  async function handleAnalyze() {
-    setError('')
-
-    if ((profileMode === 'text' || profileMode === 'file') && !profileText.trim()) {
-      setError(
-        profileMode === 'file'
-          ? 'Vui lòng upload file CV/profile (PDF hoặc DOCX) trước khi phân tích.'
-          : 'Vui lòng nhập profile của bạn trước khi phân tích.'
-      )
-      return
-    }
-    if (profileMode === 'image' && profileImages.length === 0) {
-      setError('Vui lòng upload ít nhất 1 ảnh CV/profile trước khi phân tích.')
-      return
-    }
-    if ((jdMode === 'text' || jdMode === 'file') && !jdText.trim()) {
-      setError(
-        jdMode === 'file'
-          ? 'Vui lòng upload file Job Description (PDF hoặc DOCX) trước khi phân tích.'
-          : 'Vui lòng nhập nội dung Job Description trước khi phân tích.'
-      )
-      return
-    }
-    if (jdMode === 'image' && jdImages.length === 0) {
-      setError('Vui lòng upload ít nhất 1 ảnh Job Description trước khi phân tích.')
-      return
-    }
-
-    const totalImageBytes = estimateBase64Bytes(jdImages) + estimateBase64Bytes(profileImages)
-    if (totalImageBytes > MAX_TOTAL_IMAGE_BYTES) {
-      const totalImageCount = jdImages.length + profileImages.length
-      const avgBytesPerImage = totalImageCount > 0 ? totalImageBytes / totalImageCount : 0
-      const suggestedMax = avgBytesPerImage > 0 ? Math.max(1, Math.floor(MAX_TOTAL_IMAGE_BYTES / avgBytesPerImage)) : totalImageCount
-      setError(
-        `Ảnh vẫn còn nặng (tổng ~${(totalImageBytes / 1024 / 1024).toFixed(1)}MB). Vui lòng chọn ít ảnh hơn (tối đa khoảng ${suggestedMax} ảnh mỗi lần) hoặc xóa bớt ảnh đã thêm.`
-      )
-      return
-    }
-
+  async function runAnalysis(payload, { isRetry }) {
+    const startedAt = Date.now()
     setLoading(true)
     setResult(null)
     try {
-      const data = await analyzeJDFit({
-        jdMode: toApiMode(jdMode),
-        jdText,
-        jdImages,
-        profileMode: toApiMode(profileMode),
-        profileText,
-        profileImages,
-      })
+      const data = await analyzeJDFit(payload.request)
       setResult(data)
-      track('analysis_completed', { jdMode, profileMode })
+      if (analysisError) {
+        track('error_resolved', {
+          error_type: analysisError.code,
+          resolved_by: isRetry ? 'retry' : 'other',
+          time_to_resolve_ms: Date.now() - (bannerShownAt.current || startedAt),
+        })
+      }
+      setAnalysisError(null)
+      track('analysis_completed', {
+        jd_source: payload.jdSource,
+        cv_source: payload.cvSource,
+        duration_ms: Date.now() - startedAt,
+      })
     } catch (err) {
-      const message = err.message || 'Đã xảy ra lỗi không xác định.'
-      setError(message)
-      track('analysis_failed', { jdMode, profileMode, reason: message })
+      const code = err?.code === 'network_error' ? 'network_error' : 'unknown_analysis'
+      const raw = err?.raw || String(err?.message || 'unknown').slice(0, 120)
+      track('analysis_failed', { reason: code === 'network_error' ? code : 'unknown', raw_code: raw })
+      track('error_shown', { error_type: code, stage: 'analyze', raw_code: code === 'unknown_analysis' ? raw : undefined })
+      bannerShownAt.current = Date.now()
+      setAnalysisError({ code, message: err?.message || '' })
     } finally {
       setLoading(false)
     }
   }
 
+  function handleAnalyze() {
+    if (!ready || loading) return
+    const j = fieldPayload(jd.state)
+    const c = fieldPayload(cv.state)
+    const payload = {
+      jdSource: jd.state.source,
+      cvSource: cv.state.source,
+      request: {
+        jdMode: j.mode,
+        jdText: j.text,
+        jdImages: j.images,
+        profileMode: c.mode,
+        profileText: c.text,
+        profileImages: c.images,
+      },
+    }
+    track('analyze_clicked', { jd_source: payload.jdSource, cv_source: payload.cvSource })
+    setLastPayload(payload)
+    runAnalysis(payload, { isRetry: false })
+  }
+
+  function handleRetry() {
+    if (!lastPayload || loading) return
+    track('error_action_clicked', { error_type: analysisError?.code, action: 'retry', placement: 'primary' })
+    runAnalysis(lastPayload, { isRetry: true })
+  }
+
+  const bannerDef = analysisError ? ANALYSIS_ERRORS[analysisError.code] : null
+
   return (
     <div className="app">
       <header className="app-header">
-        <h1>JD Fit Checker</h1>
-        <p>Dán Job Description và profile của bạn để nhận phân tích mức độ phù hợp.</p>
+        <img className="app-logo" src="/fitcheck-logo.svg" alt="Fitcheck" width="206" height="40" />
+        <p className="app-tagline">Đưa JD và CV vào, app cho biết bạn có nên ứng tuyển.</p>
       </header>
+
+      {bannerDef && (
+        <div className="banner banner-error" role="alert">
+          <span className="inline-message-icon" aria-hidden="true">
+            !
+          </span>
+          <div className="banner-content">
+            <p className="inline-message-title">{bannerDef.title}</p>
+            <p className="inline-message-body">{bannerDef.body}</p>
+          </div>
+          <button type="button" className="button-primary button-small" onClick={handleRetry} disabled={loading}>
+            Thử lại
+          </button>
+        </div>
+      )}
 
       <main className="app-main">
         <div className="inputs-row">
-          <JDInput
-            mode={jdMode}
-            onModeChange={setJdMode}
-            text={jdText}
-            onTextChange={setJdText}
-            images={jdImages}
-            onAddImages={handleAddJdImages}
-            onRemoveImage={handleRemoveJdImage}
-            onFileBusyChange={handleJdFileBusyChange}
+          <InputPanel
+            field="jd"
+            title="Job Description"
+            placeholder="Dán nội dung JD vào đây, hoặc kéo thả file / ảnh vào ô này"
+            input={jd}
+            sizeError={jdSizeError}
+            totalImageBytes={totalBytes}
+            otherFieldHasImages={cvBytes > 0}
           />
-          <ProfileInput
-            mode={profileMode}
-            onModeChange={setProfileMode}
-            text={profileText}
-            onTextChange={setProfileText}
-            images={profileImages}
-            onAddImages={handleAddProfileImages}
-            onRemoveImage={handleRemoveProfileImage}
-            onFileBusyChange={handleProfileFileBusyChange}
+          <InputPanel
+            field="cv"
+            title="CV / Profile của bạn"
+            placeholder="Dán nội dung CV vào đây, hoặc kéo thả file / ảnh vào ô này"
+            input={cv}
+            sizeError={cvSizeError}
+            totalImageBytes={totalBytes}
+            otherFieldHasImages={jdBytes > 0}
           />
         </div>
 
-        <button
-          type="button"
-          className="analyze-button"
-          onClick={handleAnalyze}
-          disabled={loading || jdFileBusy || profileFileBusy}
-        >
-          {loading ? 'Đang phân tích...' : 'Analyze'}
-        </button>
+        <div className="analyze-row">
+          {loading && (
+            <p className="loading-text" aria-live="polite">
+              <span className="spinner" aria-hidden="true" /> {loadingText}
+            </p>
+          )}
+          <button type="button" className="analyze-button" onClick={handleAnalyze} disabled={!ready || loading}>
+            {loading ? 'Đang phân tích…' : 'Phân tích độ phù hợp'}
+          </button>
+        </div>
 
         <ResultsSection
           loading={loading}
-          error={error}
+          error=""
           result={result}
-          jdMode={jdMode}
-          jdText={jdText}
-          profileMode={profileMode}
-          profileText={profileText}
+          jdMode={fieldPayload(jd.state).mode}
+          jdText={jd.state.text}
+          profileMode={fieldPayload(cv.state).mode}
+          profileText={cv.state.text}
         />
       </main>
+
+      {toast && (
+        <div className="toast" role="status">
+          <span>{toast.message}</span>
+          <button
+            type="button"
+            className="toast-undo"
+            onClick={() => {
+              toast.onUndo()
+              setToast(null)
+            }}
+          >
+            Hoàn tác
+          </button>
+        </div>
+      )}
     </div>
   )
 }
