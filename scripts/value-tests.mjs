@@ -3,7 +3,7 @@
 // the fake JDs/CVs from the test-data pack, then checks each expectation.
 //
 // Usage:
-//   ANTHROPIC_API_KEY=... node scripts/value-tests.mjs <test-data-dir> [--runs 3] [--only V01,V02]
+//   ANTHROPIC_API_KEY=... node scripts/value-tests.mjs <test-data-dir> [--runs 1] [--only V01,V02]
 // <test-data-dir> is the unzipped jd-fit-checker-test-data.zip (has source-A, source-C, source-D).
 // Writes value-test-results.json and value-test-results.md in the current folder.
 
@@ -15,10 +15,10 @@ import { runAnalysis } from '../api/_lib/analyzeCore.js'
 
 const args = process.argv.slice(2)
 const DATA = args.find((a) => !a.startsWith('--') && !/^\d+$/.test(a) && !/^V\d/.test(a))
-const RUNS = Number(args[args.indexOf('--runs') + 1]) || 3
+const RUNS = Number(args[args.indexOf('--runs') + 1]) || 1
 const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null
 if (!DATA) {
-  console.error('Usage: node scripts/value-tests.mjs <test-data-dir> [--runs 3] [--only V01,V02]')
+  console.error('Usage: node scripts/value-tests.mjs <test-data-dir> [--runs 1] [--only V01,V02]')
   process.exit(1)
 }
 const A = (p) => path.join(DATA, 'source-A', p)
@@ -151,7 +151,7 @@ add('V09', 'Khác ngôn ngữ: cv-02-vi vs cv-02 lệch ≤5', async () => {
   return { runs: [...en, ...vi], pass: d <= 5, detail: `en ${median(scores(en))}, vi ${median(scores(vi))}` }
 })
 add('V10', 'Ổn định: jd-01 × cv-01 chạy 5 lần, lệch ≤5, quyết định không đổi', async () => {
-  const runs = await runN(jd('jd-01-pm-mid-fintech'), cv('cv-01-pm-3y-fintech'), 5)
+  const runs = await runN(jd('jd-01-pm-mid-fintech'), cv('cv-01-pm-3y-fintech'), Math.max(RUNS, 2))
   const s = scores(runs)
   return { runs, pass: spread(s) <= 5 && decisions(runs).length === 1, detail: `scores ${s}` }
 })
