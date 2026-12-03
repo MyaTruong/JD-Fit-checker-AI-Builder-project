@@ -23,6 +23,11 @@
   --color-skip: #e2574c;
   --color-skip-soft: rgba(226, 87, 76, 0.12);
 
+  /* Status text on white/soft backgrounds (all >= 4.5:1 contrast) */
+  --color-text-error: #b42318;
+  --color-text-warning: #8a5a00;
+  --color-text-success: #2b7a52;
+
   --font-heading: 'Space Grotesk', system-ui, sans-serif;
   --font-body: 'Inter', system-ui, sans-serif;
 

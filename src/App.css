@@ -89,7 +89,7 @@
 }
 
 .file-error-text {
-  color: var(--color-skip);
+  color: var(--color-text-error);
   font-size: var(--font-size-13);
   margin-top: var(--space-1);
 }
@@ -126,7 +126,7 @@
 }
 
 .error-text {
-  color: var(--color-skip);
+  color: var(--color-text-error);
 }
 
 .image-preview {
