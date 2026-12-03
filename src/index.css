@@ -1,3 +1,9 @@
+/*
+ * Design tokens. Source of truth is shared with the Figma DS file
+ * (collection "Tokens"): Figma variable `group/name` == CSS var `--group-name`,
+ * e.g. `color/accent` <-> `--color-accent`, `font-size/13` <-> `--font-size-13`.
+ * Change a value here and in Figma together.
+ */
 :root {
   --color-bg: #f7f8fa;
   --color-surface: #ffffff;
@@ -7,6 +13,8 @@
 
   --color-accent: #3b5bdb;
   --color-accent-soft: rgba(59, 91, 219, 0.1);
+  --color-accent-hover: #2f47ad;
+  --color-on-accent: #ffffff;
 
   --color-apply: #2f9e66;
   --color-apply-soft: rgba(47, 158, 102, 0.12);
@@ -15,18 +23,44 @@
   --color-skip: #e2574c;
   --color-skip-soft: rgba(226, 87, 76, 0.12);
 
+  /* Status text on white/soft backgrounds (all >= 4.5:1 contrast) */
+  --color-text-error: #b42318;
+  --color-text-warning: #8a5a00;
+  --color-text-success: #2b7a52;
+
   --font-heading: 'Space Grotesk', system-ui, sans-serif;
   --font-body: 'Inter', system-ui, sans-serif;
 
+  /* Font sizes: named by px value, mirrors Figma `font-size/13` ... `font-size/34` */
+  --font-size-13: 13px;
+  --font-size-14: 14px;
+  --font-size-15: 15px;
+  --font-size-16: 16px;
+  --font-size-17: 17px;
+  --font-size-22: 22px;
+  --font-size-24: 24px;
+  --font-size-26: 26px;
+  --font-size-34: 34px;
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
   --radius-lg: 12px;
   --radius-sm: 8px;
+  --radius-full: 999px;
+
+  --border-width-default: 1px;
+
+  --size-container-max: 960px;
 
   --space-1: 8px;
   --space-2: 16px;
   --space-3: 24px;
   --space-4: 32px;
 
-  font: 16px/1.5 var(--font-body);
+  font: var(--font-size-16)/1.5 var(--font-body);
   color-scheme: light;
   color: var(--color-text);
   background: var(--color-bg);
@@ -52,27 +86,27 @@ h1,
 h2,
 h3 {
   font-family: var(--font-heading);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   color: var(--color-text);
   margin: 0 0 var(--space-1);
 }
 
 h1 {
-  font-size: 34px;
-  font-weight: 700;
+  font-size: var(--font-size-34);
+  font-weight: var(--font-weight-bold);
   color: var(--color-accent);
   letter-spacing: -0.4px;
 }
 
 h2 {
-  font-size: 22px;
+  font-size: var(--font-size-22);
 }
 
 h3 {
-  font-size: 17px;
+  font-size: var(--font-size-17);
 }
 
 p {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-15);
 }
