@@ -181,9 +181,66 @@ export function validateAnalyzeInput(body) {
   }
 }
 
+// Images are scored more strictly than the same content as text (measured
+// 2026-12-03: same CV scored 74 as PDF text, 62–63 as images). So images are
+// first transcribed to text, then analysed exactly like pasted text, which
+// keeps scores consistent across input formats (72 vs 74 in the same test).
+const TRANSCRIBE_PROMPT = {
+  jd: 'Đây là các ảnh chụp một Job Description, theo đúng thứ tự trang.',
+  profile: 'Đây là các ảnh chụp CV/profile của ứng viên, theo đúng thứ tự trang.',
+}
+
+async function transcribeImages(client, images, kind) {
+  const content = [
+    {
+      type: 'text',
+      text: `${TRANSCRIBE_PROMPT[kind]} Chép lại nguyên văn toàn bộ chữ trong ảnh theo đúng thứ tự, giữ tiêu đề và gạch đầu dòng. Nếu các ảnh chồng lấn nhau, phần trùng chỉ chép một lần. Phần nào không đọc được thì ghi [không đọc được]. Chỉ trả về nội dung, không bình luận, không dịch.`,
+    },
+    ...images.map(imageBlock),
+  ]
+  let response
+  try {
+    response = await client.messages.create({
+      model: MODEL,
+      max_tokens: 4096,
+      temperature: 0,
+      messages: [{ role: 'user', content }],
+    })
+  } catch (apiError) {
+    console.error(`[analyzeCore] Transcription (${kind}) failed:`, apiError)
+    const message =
+      apiError?.message && /image|media_type/i.test(apiError.message)
+        ? 'Định dạng ảnh không được Claude hỗ trợ (chỉ nhận JPEG/PNG/GIF/WEBP). Vui lòng thử ảnh khác hoặc dùng chế độ dán text.'
+        : `Lỗi khi đọc chữ trong ảnh: ${apiError?.message || 'không rõ'}`
+    const err = new Error(message)
+    err.statusCode = apiError?.status || 502
+    throw err
+  }
+  const text = response.content.find((b) => b.type === 'text')?.text?.trim() || ''
+  console.log(`[analyzeCore] Transcribed ${kind} images: ${images.length} → ${text.length} chars`)
+  if (!text) {
+    const err = new Error('Không đọc được chữ nào trong ảnh. Vui lòng thử ảnh rõ nét hơn hoặc dán text.')
+    err.statusCode = 422
+    throw err
+  }
+  return text
+}
+
+async function imagesToText(client, body) {
+  const [jdText, profileText] = await Promise.all([
+    body.jdMode === 'image' ? transcribeImages(client, body.jdImages, 'jd') : body.jdText,
+    body.profileMode === 'image' ? transcribeImages(client, body.profileImages, 'profile') : body.profileText,
+  ])
+  return { ...body, jdMode: 'text', jdText, jdImages: [], profileMode: 'text', profileText, profileImages: [] }
+}
+
 export async function runAnalysis(body) {
   validateAnalyzeInput(body)
   const client = getClient()
+
+  if (body.jdMode === 'image' || body.profileMode === 'image') {
+    body = await imagesToText(client, body)
+  }
 
   console.log('[analyzeCore] Starting analysis:', {
     jdMode: body.jdMode,

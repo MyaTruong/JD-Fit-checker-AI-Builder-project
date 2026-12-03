@@ -1,9 +1,9 @@
 import { runAnalysis } from './_lib/analyzeCore.js'
 
-// Multi-image requests (vision analysis) can take longer than Vercel's
-// default 10s function timeout — extend it so large CVs don't 504.
+// Image inputs run two Claude calls (transcribe, then analyse), about
+// 80–95s in total, so allow well beyond Vercel's default timeout.
 export const config = {
-  maxDuration: 60,
+  maxDuration: 180,
 }
 
 export default async function handler(req, res) {
