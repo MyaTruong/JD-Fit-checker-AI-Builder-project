@@ -3,7 +3,9 @@
 // the fake JDs/CVs from the test-data pack, then checks each expectation.
 //
 // Usage:
-//   ANTHROPIC_API_KEY=... node scripts/value-tests.mjs <test-data-dir> [--runs 3] [--only V01,V02]
+//   ANTHROPIC_API_KEY=... node scripts/value-tests.mjs <test-data-dir> [--runs 1] [--only V01,V02]
+// Cost saving: default 1 run per case, and the same JD × CV pair is only sent
+// to the API once per test run (cases that share a pair reuse the result).
 // <test-data-dir> is the unzipped jd-fit-checker-test-data.zip (has source-A, source-C, source-D).
 // Writes value-test-results.json and value-test-results.md in the current folder.
 
@@ -15,7 +17,7 @@ import { runAnalysis } from '../api/_lib/analyzeCore.js'
 
 const args = process.argv.slice(2)
 const DATA = args.find((a) => !a.startsWith('--') && !/^\d+$/.test(a) && !/^V\d/.test(a))
-const RUNS = Number(args[args.indexOf('--runs') + 1]) || 3
+const RUNS = args.includes('--runs') ? Number(args[args.indexOf('--runs') + 1]) || 1 : 1
 const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null
 if (!DATA) {
   console.error('Usage: node scripts/value-tests.mjs <test-data-dir> [--runs 3] [--only V01,V02]')
@@ -65,10 +67,18 @@ async function analyze(jdIn, cvIn) {
     return { ok: false, ms: Date.now() - t, error: e.message }
   }
 }
+// Same JD × CV pair → reuse earlier answers instead of calling the API again.
+const cache = new Map()
+let apiCalls = 0
 async function runN(jdIn, cvIn, n = RUNS) {
-  const out = []
-  for (let i = 0; i < n; i++) out.push(await analyze(jdIn, cvIn))
-  return out
+  const key = `${jdIn.label}|${cvIn.label}`
+  const list = cache.get(key) || []
+  while (list.length < n) {
+    apiCalls++
+    list.push(await analyze(jdIn, cvIn))
+  }
+  cache.set(key, list)
+  return list.slice(0, n)
 }
 const scores = (runs) => runs.filter((r) => r.ok).map((r) => r.fit_score)
 const median = (xs) => {
@@ -150,8 +160,8 @@ add('V09', 'Khác ngôn ngữ: cv-02-vi vs cv-02 lệch ≤5', async () => {
   const d = Math.abs(median(scores(en)) - median(scores(vi)))
   return { runs: [...en, ...vi], pass: d <= 5, detail: `en ${median(scores(en))}, vi ${median(scores(vi))}` }
 })
-add('V10', 'Ổn định: jd-01 × cv-01 chạy 5 lần, lệch ≤5, quyết định không đổi', async () => {
-  const runs = await runN(jd('jd-01-pm-mid-fintech'), cv('cv-01-pm-3y-fintech'), 5)
+add('V10', 'Ổn định: jd-01 × cv-01 chạy 3 lần, lệch ≤5, quyết định không đổi', async () => {
+  const runs = await runN(jd('jd-01-pm-mid-fintech'), cv('cv-01-pm-3y-fintech'), Math.max(RUNS, 3))
   const s = scores(runs)
   return { runs, pass: spread(s) <= 5 && decisions(runs).length === 1, detail: `scores ${s}` }
 })
@@ -218,4 +228,4 @@ const md = [
   ...results.map((r) => `| ${r.id} | ${r.pass ? '✅' : '❌'} | ${r.detail} | ${r.v13 ? '✅' : '❌'} | ${r.v14 ? '✅' : '❌'} | ${r.v15 ? '✅' : '❌'} |`),
 ]
 fs.writeFileSync('value-test-results.md', md.join('\n') + '\n')
-console.log(`\n${results.filter((r) => r.pass).length}/${results.length} ca đạt. Xem value-test-results.md`)
+console.log(`\n${results.filter((r) => r.pass).length}/${results.length} ca đạt. ${apiCalls} lần gọi API. Xem value-test-results.md`)
