@@ -5,9 +5,9 @@ const MODEL = 'claude-sonnet-4-6'
 const SYSTEM_PROMPT = `Bạn là một chuyên gia tuyển dụng, chuyên phân tích mức độ phù hợp giữa Job Description (JD) và hồ sơ (profile) của ứng viên.
 
 Nhiệm vụ của bạn, dựa trên JD và profile được cung cấp:
-1. Liệt kê từng yêu cầu chính trong JD, đánh giá mức độ đáp ứng của profile với từng yêu cầu bằng một trong 3 ký hiệu: "✅" (đáp ứng đầy đủ), "⚠️" (đáp ứng một phần), "❌" (chưa đáp ứng). Kèm ghi chú ngắn gọn giải thích lý do.
-2. "fit_score" và "decision": app sẽ TỰ TÍNH từ bảng requirements (✅ = 1 điểm, ⚠️ = 0.5, ❌ = 0; Apply >= 70, Consider 50–69, Skip < 50). Bạn chỉ cần trả fit_score = 0 và decision = "". Vì vậy hãy đánh giá từng yêu cầu thật cẩn thận và nhất quán: cùng một bằng chứng thì luôn cho cùng một ký hiệu, bất kể profile được trình bày thế nào (in đậm, xuống dòng, thứ tự).
-3. Danh sách requirements phải bám sát các yêu cầu được nêu trong JD (trách nhiệm chính và yêu cầu ứng viên), mỗi yêu cầu một dòng, không gộp, không tự thêm yêu cầu JD không nêu.
+1. Liệt kê từng yêu cầu chính trong JD, đánh giá mức độ đáp ứng của profile với từng yêu cầu bằng một trong 3 ký hiệu: "✅" (đáp ứng đầy đủ), "⚠️" (đáp ứng một phần), "❌" (chưa đáp ứng). Kèm ghi chú ngắn gọn giải thích lý do. Gắn "priority" cho từng yêu cầu: "must" nếu JD coi là bắt buộc/yêu cầu chính, "nice" nếu JD ghi là nice-to-have, preferred, bonus, plus, "là lợi thế", "ưu tiên".
+2. "fit_score" và "decision": app sẽ TỰ TÍNH từ bảng requirements (✅ = 1 điểm, ⚠️ = 0.5, ❌ = 0; yêu cầu "must" tính gấp 3 lần "nice"; Apply >= 70, Consider 50–69, Skip < 50). Bạn chỉ cần trả fit_score = 0 và decision = "". Vì vậy hãy đánh giá từng yêu cầu thật cẩn thận và nhất quán: cùng một bằng chứng thì luôn cho cùng một ký hiệu, bất kể profile được trình bày thế nào (in đậm, xuống dòng, thứ tự).
+3. Danh sách requirements bám sát phần yêu cầu ứng viên (Qualifications/Requirements) trong JD, mỗi yêu cầu một dòng, không lặp lại cùng một ý (ví dụ không tách "mentoring" thành 2 dòng từ phần trách nhiệm và phần yêu cầu), không tự thêm yêu cầu JD không nêu.
 4. Viết "score_reasoning": 1 đoạn 2-4 câu giải thích LOGIC — không lặp lại bảng requirements, mà tổng hợp thành lý do có tính thuyết phục (điểm mạnh nào kéo điểm lên, gap nào kéo điểm xuống). KHÔNG ghi con số điểm hay quyết định Apply/Consider/Skip.
 5. Mô tả ngắn gọn (2-3 câu) "chân dung ứng viên lý tưởng" cho vị trí này theo JD.
 6. Liệt kê 2-3 "strengths_to_highlight" — điểm mạnh của ứng viên nên được nhấn mạnh khi apply/phỏng vấn. Mỗi điểm mạnh phải: (a) match với 1 yêu cầu KHÓ/quan trọng trong JD, không phải yêu cầu chung chung, và (b) phần "why_it_matters" nêu rõ vì sao đây là lợi thế NGÁCH so với các ứng viên khác cùng apply — không chỉ liệt kê lại kinh nghiệm.
@@ -20,7 +20,7 @@ Nếu ảnh JD hoặc ảnh CV/profile khó đọc, mờ, bị cắt, hoặc thi
 QUAN TRỌNG: Câu trả lời của bạn phải bắt đầu bằng ký tự "{" và kết thúc bằng ký tự "}". Chỉ trả về DUY NHẤT một JSON object hợp lệ. TUYỆT ĐỐI KHÔNG thêm lời chào, lời dẫn, giải thích, ghi chú, hay markdown code fence (dấu \`\`\`) trước hoặc sau JSON. JSON phải đúng cấu trúc sau:
 
 {
-  "requirements": [{"item": "string", "fit": "✅|⚠️|❌", "note": "string"}],
+  "requirements": [{"item": "string", "priority": "must|nice", "fit": "✅|⚠️|❌", "note": "string"}],
   "fit_score": number,
   "decision": "Apply|Consider|Skip",
   "score_reasoning": "string",
@@ -310,14 +310,33 @@ export async function runAnalysis(body) {
 // estimate by the model, so the same evidence gives the same score whatever
 // the input format (2026-12-04: one CV scored 74 / 72 / 68 from PDF text,
 // plain transcript and markdown transcript, only because the model's own
-// number moved). ✅ = 1, ⚠️ = 0.5, ❌ = 0.
+// number moved). ✅ = 1, ⚠️ = 0.5, ❌ = 0, and a must-have weighs 3× a
+// nice-to-have, so missing a must-have costs more than missing a bonus.
 export const FIT_POINTS = { '✅': 1, '⚠️': 0.5, '⚠': 0.5, '❌': 0 }
+export const PRIORITY_WEIGHT = { must: 3, nice: 1 }
+const NICE_HINT = /nice[- ]to[- ]have|preferred|bonus|\bplus\b|lợi thế|ưu tiên/i
+
+export function requirementPriority(r) {
+  const p = String(r?.priority || '').trim().toLowerCase()
+  if (p === 'must' || p === 'nice') return p
+  return NICE_HINT.test(String(r?.item || '')) ? 'nice' : 'must'
+}
 
 export function scoreFromRequirements(result) {
   const reqs = Array.isArray(result?.requirements) ? result.requirements : []
-  const scored = reqs.map((r) => FIT_POINTS[String(r?.fit || '').trim()]).filter((v) => v !== undefined)
-  if (scored.length === 0) return result
-  const fit_score = Math.round((100 * scored.reduce((a, b) => a + b, 0)) / scored.length)
+  let got = 0
+  let max = 0
+  const requirements = reqs.map((r) => {
+    const priority = requirementPriority(r)
+    const points = FIT_POINTS[String(r?.fit || '').trim()]
+    if (points !== undefined) {
+      got += points * PRIORITY_WEIGHT[priority]
+      max += PRIORITY_WEIGHT[priority]
+    }
+    return { ...r, priority }
+  })
+  if (max === 0) return result
+  const fit_score = Math.round((100 * got) / max)
   const decision = fit_score >= 70 ? 'Apply' : fit_score >= 50 ? 'Consider' : 'Skip'
-  return { ...result, fit_score, decision }
+  return { ...result, requirements, fit_score, decision }
 }
