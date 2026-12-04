@@ -88,10 +88,10 @@ function App() {
         duration_ms: Date.now() - startedAt,
       })
     } catch (err) {
-      const code = err?.code === 'network_error' ? 'network_error' : 'unknown_analysis'
+      const code = ANALYSIS_ERRORS[err?.code] ? err.code : 'unknown_analysis'
       const raw = err?.raw || String(err?.message || 'unknown').slice(0, 120)
-      track('analysis_failed', { reason: code === 'network_error' ? code : 'unknown', raw_code: raw })
-      track('error_shown', { error_type: code, stage: 'analyze', raw_code: code === 'unknown_analysis' ? raw : undefined })
+      track('analysis_failed', { reason: code, raw_code: raw })
+      track('error_shown', { error_type: code, stage: 'analyze', raw_code: raw })
       bannerShownAt.current = Date.now()
       setAnalysisError({ code, message: err?.message || '' })
     } finally {

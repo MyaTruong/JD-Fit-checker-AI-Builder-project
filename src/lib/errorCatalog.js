@@ -78,8 +78,14 @@ export const ERRORS = {
   scanned_pdf: {
     kind: 'info',
     stage: 'read',
-    title: (d) => `Đây là file scan, app đã chuyển thành ${d.count} ảnh để đọc.`,
-    body: () => 'Bạn không cần làm gì thêm.',
+    title: (d) =>
+      d.pages > d.count
+        ? `File scan có ${d.pages} trang, app chỉ đọc ${d.count} trang đầu.`
+        : `Đây là file scan, app đã chuyển thành ${d.count} ảnh để đọc.`,
+    body: (d) =>
+      d.pages > d.count
+        ? `Nếu nội dung quan trọng nằm ở trang ${d.count + 1} trở đi, hãy dán text thay thế.`
+        : 'Bạn không cần làm gì thêm.',
     primary: null,
     secondary: [
       { action: 'view_images', label: 'Xem ảnh' },
@@ -107,15 +113,54 @@ export const ERRORS = {
   },
 }
 
-// Page-level errors from the analyze request (F19 + Dự phòng 3).
+// Page-level errors from the analyze request (F19 + Dự phòng 3). The server
+// sends `code`; each banner says the reason (title) and what to do (body).
+// Every body ends by reassuring that the inputs are kept.
+const KEPT = 'Dữ liệu bạn nhập vẫn được giữ.'
 export const ANALYSIS_ERRORS = {
   network_error: {
     title: 'Không kết nối được máy chủ nên chưa phân tích được.',
-    body: 'Dữ liệu bạn nhập vẫn được giữ.',
+    body: `Kiểm tra kết nối mạng rồi bấm Thử lại. ${KEPT}`,
+  },
+  out_of_credit: {
+    title: 'App đang tạm hết lượt phân tích.',
+    body: `Đây là lỗi phía app, không phải do dữ liệu của bạn. Vui lòng quay lại sau. ${KEPT}`,
+  },
+  config_error: {
+    title: 'App đang gặp lỗi cấu hình.',
+    body: `Đây là lỗi phía app, không phải do dữ liệu của bạn. Vui lòng quay lại sau. ${KEPT}`,
+  },
+  rate_limited: {
+    title: 'Đang có quá nhiều lượt phân tích cùng lúc.',
+    body: `Đợi khoảng 1 phút rồi bấm Thử lại. ${KEPT}`,
+  },
+  overloaded: {
+    title: 'Máy chủ AI đang quá tải.',
+    body: `Đợi vài phút rồi bấm Thử lại. ${KEPT}`,
+  },
+  timeout: {
+    title: 'Phân tích mất quá lâu nên bị dừng.',
+    body: `Bấm Thử lại. Nếu vẫn lỗi, dán text thay cho ảnh để nhanh hơn. ${KEPT}`,
+  },
+  too_large: {
+    title: 'Nội dung gửi lên quá nặng.',
+    body: `Bớt ảnh hoặc dán text thay cho ảnh rồi thử lại. ${KEPT}`,
+  },
+  unreadable_input: {
+    title: 'Không đọc được chữ trong ảnh.',
+    body: `Dùng ảnh rõ nét hơn hoặc dán text rồi thử lại. ${KEPT}`,
+  },
+  bad_output: {
+    title: 'AI trả về kết quả bị lỗi.',
+    body: `Bấm Thử lại, lần sau thường sẽ được. ${KEPT}`,
+  },
+  invalid_input: {
+    title: 'Thiếu JD hoặc CV nên chưa phân tích được.',
+    body: `Kiểm tra lại 2 ô rồi thử lại. ${KEPT}`,
   },
   unknown_analysis: {
-    title: 'Chưa phân tích được.',
-    body: 'Dữ liệu bạn nhập vẫn được giữ.',
+    title: 'Chưa phân tích được do lỗi không xác định.',
+    body: `Bấm Thử lại. Nếu vẫn lỗi, thử lại sau ít phút. ${KEPT}`,
   },
 }
 
