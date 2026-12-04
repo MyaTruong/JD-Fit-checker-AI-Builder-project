@@ -7,7 +7,7 @@ const SYSTEM_PROMPT = `Bạn là một chuyên gia tuyển dụng, chuyên phân
 Nhiệm vụ của bạn, dựa trên JD và profile được cung cấp:
 1. Liệt kê từng yêu cầu chính trong JD, đánh giá mức độ đáp ứng của profile với từng yêu cầu bằng một trong 3 ký hiệu: "✅" (đáp ứng đầy đủ), "⚠️" (đáp ứng một phần), "❌" (chưa đáp ứng). Kèm ghi chú ngắn gọn giải thích lý do. Gắn "priority" cho từng yêu cầu: "must" nếu JD coi là bắt buộc/yêu cầu chính, "nice" nếu JD ghi là nice-to-have, preferred, bonus, plus, "là lợi thế", "ưu tiên".
 2. "fit_score" và "decision": app sẽ TỰ TÍNH từ bảng requirements (✅ = 1 điểm, ⚠️ = 0.5, ❌ = 0; yêu cầu "must" tính gấp 3 lần "nice"; Apply >= 70, Consider 50–69, Skip < 50). Bạn chỉ cần trả fit_score = 0 và decision = "". Vì vậy hãy đánh giá từng yêu cầu thật cẩn thận và nhất quán: cùng một bằng chứng thì luôn cho cùng một ký hiệu, bất kể profile được trình bày thế nào (in đậm, xuống dòng, thứ tự).
-3. Danh sách requirements bám sát phần yêu cầu ứng viên (Qualifications/Requirements) trong JD, mỗi yêu cầu một dòng, không lặp lại cùng một ý (ví dụ không tách "mentoring" thành 2 dòng từ phần trách nhiệm và phần yêu cầu), không tự thêm yêu cầu JD không nêu.
+3. Nếu đã có "DANH SÁCH YÊU CẦU CỐ ĐỊNH" bên dưới: trả "requirements" theo ĐÚNG danh sách đó, cùng thứ tự, cùng số dòng, giữ nguyên "item" và "priority", chỉ điền "fit" và "note". Nếu không có: danh sách requirements bám sát phần yêu cầu ứng viên (Qualifications/Requirements) trong JD, mỗi yêu cầu một dòng, không lặp lại cùng một ý (ví dụ không tách "mentoring" thành 2 dòng từ phần trách nhiệm và phần yêu cầu), không tự thêm yêu cầu JD không nêu.
 4. Viết "score_reasoning": 1 đoạn 2-4 câu giải thích LOGIC — không lặp lại bảng requirements, mà tổng hợp thành lý do có tính thuyết phục (điểm mạnh nào kéo điểm lên, gap nào kéo điểm xuống). KHÔNG ghi con số điểm hay quyết định Apply/Consider/Skip.
 5. Mô tả ngắn gọn (2-3 câu) "chân dung ứng viên lý tưởng" cho vị trí này theo JD.
 6. Liệt kê 2-3 "strengths_to_highlight" — điểm mạnh của ứng viên nên được nhấn mạnh khi apply/phỏng vấn. Mỗi điểm mạnh phải: (a) match với 1 yêu cầu KHÓ/quan trọng trong JD, không phải yêu cầu chung chung, và (b) phần "why_it_matters" nêu rõ vì sao đây là lợi thế NGÁCH so với các ứng viên khác cùng apply — không chỉ liệt kê lại kinh nghiệm.
@@ -80,7 +80,7 @@ function imageBlock(image) {
   }
 }
 
-function buildUserContent({ jdMode, jdText, jdImages, profileMode, profileText, profileImages }) {
+function buildUserContent({ jdMode, jdText, jdImages, profileMode, profileText, profileImages }, fixedRequirements) {
   const content = []
 
   if (jdMode === 'image') {
@@ -105,6 +105,11 @@ function buildUserContent({ jdMode, jdText, jdImages, profileMode, profileText, 
     }
   } else {
     content.push({ type: 'text', text: `Profile của ứng viên:\n${profileText}` })
+  }
+
+  if (fixedRequirements?.length) {
+    const list = fixedRequirements.map((r, i) => `${i + 1}. [${r.priority}] ${r.item}`).join('\n')
+    content.push({ type: 'text', text: `DANH SÁCH YÊU CẦU CỐ ĐỊNH (${fixedRequirements.length} dòng):\n${list}` })
   }
 
   return content
@@ -240,21 +245,84 @@ async function transcribeImages(client, images, kind) {
   return text
 }
 
-async function imagesToText(client, body) {
-  const [jdText, profileText] = await Promise.all([
-    body.jdMode === 'image' ? transcribeImages(client, body.jdImages, 'jd') : body.jdText,
-    body.profileMode === 'image' ? transcribeImages(client, body.profileImages, 'profile') : body.profileText,
-  ])
-  return { ...body, jdMode: 'text', jdText, jdImages: [], profileMode: 'text', profileText, profileImages: [] }
+// Step 1 of scoring: read the JD alone and list its requirements. The list
+// does not depend on the CV, so the same JD always gives the same list and
+// the same CV always gets the same score, whatever its format (2026-12-04:
+// when the list was picked during scoring, the same CV got 71 as PDF and 68
+// as images because one list counted "mentoring" twice). Cached per JD text
+// while the serverless instance stays warm.
+const EXTRACT_PROMPT = `Đọc Job Description dưới đây và liệt kê các YÊU CẦU ỨNG VIÊN dùng để chấm điểm.
+Quy tắc:
+- Lấy từ phần yêu cầu/qualifications/requirements. Chỉ lấy từ phần trách nhiệm nếu JD không có phần yêu cầu.
+- Mỗi ý một dòng, không lặp lại cùng một ý, không gộp nhiều ý khác nhau, không tự thêm ý JD không nêu.
+- "priority": "nice" nếu JD ghi nice-to-have, preferred, bonus, plus, "là lợi thế", "ưu tiên"; còn lại "must".
+- Giữ ngôn ngữ của JD, viết "item" ngắn gọn sát chữ trong JD.
+Chỉ trả về JSON: {"requirements": [{"item": "string", "priority": "must|nice"}]}`
+
+const requirementCache = new Map()
+
+async function extractRequirements(client, jdText) {
+  const key = String(jdText || '').trim()
+  if (requirementCache.has(key)) return requirementCache.get(key)
+  let response
+  try {
+    response = await client.messages.create({
+      model: MODEL,
+      max_tokens: 2048,
+      temperature: 0,
+      messages: [{ role: 'user', content: `${EXTRACT_PROMPT}\n\nJob Description:\n${key}` }],
+    })
+  } catch (apiError) {
+    console.error('[analyzeCore] Requirement extraction failed:', apiError)
+    throw classifyApiError(apiError, 'extract')
+  }
+  const text = response.content.find((b) => b.type === 'text')?.text || ''
+  let list = []
+  try {
+    const parsed = JSON.parse(cleanJsonCandidate(text))
+    list = (Array.isArray(parsed?.requirements) ? parsed.requirements : [])
+      .filter((r) => r && String(r.item || '').trim())
+      .map((r) => ({ item: String(r.item).trim(), priority: requirementPriority(r) }))
+  } catch {
+    console.error('[analyzeCore] Requirement extraction returned invalid JSON:', text)
+  }
+  console.log(`[analyzeCore] Extracted ${list.length} requirements from JD`)
+  // An empty list just falls back to letting the scoring call pick the list.
+  if (list.length) {
+    if (requirementCache.size > 200) requirementCache.clear()
+    requirementCache.set(key, list)
+  }
+  return list
+}
+
+// Keeps the scoring call's rows on the fixed list: item and priority come
+// from the list, fit and note from the model, matched by position.
+export function alignToRequirements(result, fixed) {
+  if (!fixed?.length) return result
+  const rows = Array.isArray(result?.requirements) ? result.requirements : []
+  if (rows.length !== fixed.length) {
+    console.warn(`[analyzeCore] Scoring returned ${rows.length} rows for ${fixed.length} fixed requirements`)
+  }
+  const requirements = fixed.map((f, i) => {
+    const row = rows[i] || {}
+    return { ...row, item: f.item, priority: f.priority, fit: row.fit || '❌', note: row.note || 'Không thấy bằng chứng trong profile.' }
+  })
+  return { ...result, requirements }
 }
 
 export async function runAnalysis(body) {
   validateAnalyzeInput(body)
   const client = getClient()
 
-  if (body.jdMode === 'image' || body.profileMode === 'image') {
-    body = await imagesToText(client, body)
-  }
+  // Image inputs are transcribed to text first. The JD's requirement list is
+  // extracted as soon as the JD text is ready, in parallel with the CV.
+  const jdTextReady = body.jdMode === 'image' ? transcribeImages(client, body.jdImages, 'jd') : Promise.resolve(body.jdText)
+  const [jdText, fixedRequirements, profileText] = await Promise.all([
+    jdTextReady,
+    jdTextReady.then((text) => extractRequirements(client, text)),
+    body.profileMode === 'image' ? transcribeImages(client, body.profileImages, 'profile') : body.profileText,
+  ])
+  body = { ...body, jdMode: 'text', jdText, jdImages: [], profileMode: 'text', profileText, profileImages: [] }
 
   console.log('[analyzeCore] Starting analysis:', {
     jdMode: body.jdMode,
@@ -273,7 +341,7 @@ export async function runAnalysis(body) {
       messages: [
         {
           role: 'user',
-          content: buildUserContent(body),
+          content: buildUserContent(body, fixedRequirements),
         },
       ],
     })
@@ -303,7 +371,7 @@ export async function runAnalysis(body) {
   // from Vercel function logs, instead of only when parsing happens to fail.
   console.log(`[analyzeCore] Raw response text (length=${textBlock.text.length}):`, textBlock.text)
 
-  return scoreFromRequirements(extractJson(textBlock.text))
+  return scoreFromRequirements(alignToRequirements(extractJson(textBlock.text), fixedRequirements))
 }
 
 // The score is computed from the requirement table instead of being an
