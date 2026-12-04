@@ -6,7 +6,7 @@ const SYSTEM_PROMPT = `Bạn là một chuyên gia tuyển dụng, chuyên phân
 
 Nhiệm vụ của bạn, dựa trên JD và profile được cung cấp:
 1. Liệt kê từng yêu cầu chính trong JD, đánh giá mức độ đáp ứng của profile với từng yêu cầu bằng một trong 3 ký hiệu: "✅" (đáp ứng đầy đủ), "⚠️" (đáp ứng một phần), "❌" (chưa đáp ứng). Kèm ghi chú ngắn gọn giải thích lý do. Gắn "priority" cho từng yêu cầu: "must" nếu JD coi là bắt buộc/yêu cầu chính, "nice" nếu JD ghi là nice-to-have, preferred, bonus, plus, "là lợi thế", "ưu tiên".
-2. "fit_score" và "decision": app sẽ TỰ TÍNH từ bảng requirements (✅ = 1 điểm, ⚠️ = 0.5, ❌ = 0; yêu cầu "must" tính gấp 3 lần "nice"; Apply >= 70, Consider 50–69, Skip < 50). Bạn chỉ cần trả fit_score = 0 và decision = "". Vì vậy hãy đánh giá từng yêu cầu thật cẩn thận và nhất quán: cùng một bằng chứng thì luôn cho cùng một ký hiệu, bất kể profile được trình bày thế nào (in đậm, xuống dòng, thứ tự).
+2. "fit_score" và "decision": app sẽ TỰ TÍNH từ bảng requirements (✅ = 1 điểm, ⚠️ = 0.5, ❌ = 0; yêu cầu "must" tính gấp 3 lần "nice"; thiếu hẳn 1 yêu cầu "must" (❌) thì tối đa 69; Apply >= 70, Consider 50–69, Skip < 50). Bạn chỉ cần trả fit_score = 0 và decision = "". Vì vậy hãy đánh giá từng yêu cầu thật cẩn thận và nhất quán: cùng một bằng chứng thì luôn cho cùng một ký hiệu, bất kể profile được trình bày thế nào (in đậm, xuống dòng, thứ tự).
 3. Nếu đã có "DANH SÁCH YÊU CẦU CỐ ĐỊNH" bên dưới: trả "requirements" theo ĐÚNG danh sách đó, cùng thứ tự, cùng số dòng, giữ nguyên "item" và "priority", chỉ điền "fit" và "note". Nếu không có: danh sách requirements bám sát phần yêu cầu ứng viên (Qualifications/Requirements) trong JD, mỗi yêu cầu một dòng, không lặp lại cùng một ý (ví dụ không tách "mentoring" thành 2 dòng từ phần trách nhiệm và phần yêu cầu), không tự thêm yêu cầu JD không nêu.
 4. Viết "score_reasoning": 1 đoạn 2-4 câu giải thích LOGIC — không lặp lại bảng requirements, mà tổng hợp thành lý do có tính thuyết phục (điểm mạnh nào kéo điểm lên, gap nào kéo điểm xuống). KHÔNG ghi con số điểm hay quyết định Apply/Consider/Skip.
 5. Mô tả ngắn gọn (2-3 câu) "chân dung ứng viên lý tưởng" cho vị trí này theo JD.
@@ -382,6 +382,7 @@ export async function runAnalysis(body) {
 // nice-to-have, so missing a must-have costs more than missing a bonus.
 export const FIT_POINTS = { '✅': 1, '⚠️': 0.5, '⚠': 0.5, '❌': 0 }
 export const PRIORITY_WEIGHT = { must: 3, nice: 1 }
+export const MISSING_MUST_CAP = 69
 const NICE_HINT = /nice[- ]to[- ]have|preferred|bonus|\bplus\b|lợi thế|ưu tiên/i
 
 export function requirementPriority(r) {
@@ -404,7 +405,11 @@ export function scoreFromRequirements(result) {
     return { ...r, priority }
   })
   if (max === 0) return result
-  const fit_score = Math.round((100 * got) / max)
+  let fit_score = Math.round((100 * got) / max)
+  // A must-have that is fully missing (❌) is the fastest reason a recruiter
+  // rejects a CV, so the result can be at most Consider (Mya, 2026-12-04).
+  const missingMust = requirements.some((r) => r.priority === 'must' && String(r.fit || '').trim() === '❌')
+  if (missingMust) fit_score = Math.min(fit_score, MISSING_MUST_CAP)
   const decision = fit_score >= 70 ? 'Apply' : fit_score >= 50 ? 'Consider' : 'Skip'
   return { ...result, requirements, fit_score, decision }
 }
