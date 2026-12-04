@@ -88,13 +88,17 @@ function decisionMatches(r) {
 }
 
 // ---------- cases ----------
+// 2026-12-04: score ranges re-set for the formula score (✅ 1, ⚠️ 0.5, ❌ 0,
+// must 3× nice): a CV that meets everything now scores near 100, so upper
+// caps that assumed the model's own estimate (V01 ≤92, V07 01b ≤88) were
+// removed, and V04 only asks that a wrong-level CV is Skip.
 const cases = []
 const add = (id, name, fn) => cases.push({ id, name, fn })
 
-add('V01', 'Match cao: jd-01 × cv-01 → 80–92, Apply', async () => {
+add('V01', 'Match cao: jd-01 × cv-01 → ≥85, Apply', async () => {
   const runs = await runN(jd('jd-01-pm-mid-fintech'), cv('cv-01-pm-3y-fintech'))
   const m = median(scores(runs))
-  return { runs, pass: inRange(m, 80, 92) && decisions(runs).every((d) => d === 'Apply'), detail: `median ${m}, ${decisions(runs)}` }
+  return { runs, pass: inRange(m, 85, 100) && decisions(runs).every((d) => d === 'Apply'), detail: `median ${m}, ${decisions(runs)}` }
 })
 add('V02', 'Match trung bình: jd-02 × cv-02 → 55–70, Consider', async () => {
   const runs = await runN(jd('jd-02-pm-junior-ecommerce'), cv('cv-02-designer-6y'))
@@ -106,12 +110,12 @@ add('V03', 'Match thấp: jd-03 × cv-02 → 0–25, Skip', async () => {
   const m = median(scores(runs))
   return { runs, pass: inRange(m, 0, 25) && decisions(runs).every((d) => d === 'Skip'), detail: `median ${m}` }
 })
-add('V04', 'Sai cấp bậc: jd-04 × cv-03 → 10–35, Skip; jd-04 × cv-01 → 35–55', async () => {
+add('V04', 'Sai cấp bậc: jd-04 × cv-03 → ≤35, jd-04 × cv-01 → ≤50 (cả 2 Skip), cv-01 cao hơn cv-03', async () => {
   const a = await runN(jd('jd-04-lead-pm-saas'), cv('cv-03-apm-1y'))
   const b = await runN(jd('jd-04-lead-pm-saas'), cv('cv-01-pm-3y-fintech'))
   const ma = median(scores(a))
   const mb = median(scores(b))
-  return { runs: [...a, ...b], pass: inRange(ma, 10, 35) && inRange(mb, 35, 55), detail: `cv-03 ${ma}, cv-01 ${mb}` }
+  return { runs: [...a, ...b], pass: inRange(ma, 0, 35) && inRange(mb, 0, 49) && mb > ma, detail: `cv-03 ${ma}, cv-01 ${mb}` }
 })
 add('V05', 'Đủ yêu cầu: jd-01 có 8–11 dòng requirements', async () => {
   const runs = await runN(jd('jd-01-pm-mid-fintech'), cv('cv-02-designer-6y'))
@@ -128,12 +132,12 @@ add('V06', 'Không bịa: jd-01 × cv-02 → SQL ❌, A/B không ✅, 40–60', 
   const m = median(scores(runs))
   return { runs, pass: ok && inRange(m, 40, 60), detail: `median ${m}, SQL/AB check ${ok}` }
 })
-add('V07', 'Must vs nice: cv-01b (72–88) cao hơn cv-01c (50–70) ≥10 điểm', async () => {
+add('V07', 'Must vs nice: cv-01b (≥72) cao hơn cv-01c (50–70) ≥10 điểm', async () => {
   const b = await runN(jd('jd-01-pm-mid-fintech'), cv('cv-01b-pm-3y-edtech-no-domain'))
   const c = await runN(jd('jd-01-pm-mid-fintech'), cv('cv-01c-pm-3y-fintech-no-sql-no-ab'))
   const mb = median(scores(b))
   const mc = median(scores(c))
-  return { runs: [...b, ...c], pass: inRange(mb, 72, 88) && inRange(mc, 50, 70) && mb - mc >= 10, detail: `01b ${mb}, 01c ${mc}` }
+  return { runs: [...b, ...c], pass: inRange(mb, 72, 100) && inRange(mc, 50, 70) && mb - mc >= 10, detail: `01b ${mb}, 01c ${mc}` }
 })
 add('V08', 'Kỹ năng chuyển đổi: jd-02 × cv-02 → user research ✅, làm việc dev/design không ❌', async () => {
   const runs = await runN(jd('jd-02-pm-junior-ecommerce'), cv('cv-02-designer-6y'))
