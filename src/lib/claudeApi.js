@@ -1,5 +1,6 @@
-// Errors thrown here carry `code` ('network_error' | 'unknown_analysis') and
-// `raw` (short technical detail) for the error banner and analytics.
+// Errors thrown here carry `code` (a key of ANALYSIS_ERRORS in errorCatalog.js,
+// chosen by the server or from the HTTP status) and `raw` (short technical
+// detail) for the error banner and analytics.
 function analysisError(code, message, raw) {
   const err = new Error(message)
   err.code = code
@@ -34,10 +35,10 @@ export async function analyzeJDFit({ jdMode, jdText, jdImages, profileMode, prof
     data = await response.json()
   } catch {
     if (response.status === 413) {
-      throw analysisError('unknown_analysis', 'Ảnh gửi lên quá nặng. Vui lòng dùng ít ảnh hơn hoặc ảnh dung lượng nhỏ hơn rồi thử lại.', 'http_413')
+      throw analysisError('too_large', 'Ảnh gửi lên quá nặng.', 'http_413')
     }
     if (response.status === 502 || response.status === 504) {
-      throw analysisError('unknown_analysis', 'Server xử lý quá lâu (thường do quá nhiều ảnh). Vui lòng thử lại với ít ảnh hơn.', `http_${response.status}`)
+      throw analysisError('timeout', 'Server xử lý quá lâu.', `http_${response.status}`)
     }
     throw analysisError(
       'unknown_analysis',
@@ -48,9 +49,9 @@ export async function analyzeJDFit({ jdMode, jdText, jdImages, profileMode, prof
 
   if (!response.ok) {
     throw analysisError(
-      'unknown_analysis',
-      data?.error || `Lỗi server (${response.status}). Vui lòng thử lại.`,
-      `http_${response.status}`
+      data?.code || 'unknown_analysis',
+      data?.error || `Lỗi server (${response.status}).`,
+      data?.raw || `http_${response.status}`
     )
   }
 

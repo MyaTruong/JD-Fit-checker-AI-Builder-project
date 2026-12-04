@@ -16,6 +16,10 @@ export default async function handler(req, res) {
     const result = await runAnalysis(req.body)
     res.status(200).json(result)
   } catch (error) {
-    res.status(error.statusCode || 500).json({ error: error.message || 'Đã xảy ra lỗi không xác định.' })
+    res.status(error.statusCode || 500).json({
+      error: error.message || 'Đã xảy ra lỗi không xác định.',
+      code: error.code || (error.statusCode === 400 ? 'invalid_input' : 'unknown_analysis'),
+      raw: error.raw || String(error.message || 'unknown').slice(0, 120),
+    })
   }
 }

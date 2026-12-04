@@ -16,9 +16,9 @@ The Analyze button stays disabled until both fields are ready (no `missing_field
 | images_total_too_large | error | replace_images | replace_file, paste_text |
 | scanned_pdf | info (not blocking) | none | view_images, paste_text |
 | unknown_read / unknown_image | error (fallback) | replace_file / replace_images | paste_text (+ capture_pages) |
-| network_error / unknown_analysis | page banner | retry | none |
+| network_error, out_of_credit, config_error, rate_limited, overloaded, timeout, too_large, unreadable_input, bad_output, invalid_input, unknown_analysis | page banner (title = reason, body = action) | retry | none |
 
-Unknown errors always send `raw_code` in `error_shown`, `extract_failed` and `analysis_failed` (one property name everywhere; there is no `raw_error`).
+Unknown errors always send `raw_code` in `error_shown` and `extract_failed`. Analysis errors always send `raw_code` in `error_shown` and `analysis_failed` (the server classifies Claude API errors in `classifyApiError`, e.g. `analyze_429_rate_limit_error`). One property name everywhere; there is no `raw_error`.
 
 ## Tracking (`src/lib/analytics.js`)
 
