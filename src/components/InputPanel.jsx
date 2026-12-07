@@ -6,7 +6,7 @@ import { MAX_TOTAL_IMAGE_BYTES } from '../lib/fileToBase64'
 import InlineMessage from './InlineMessage'
 
 const fmtMb = (bytes) => (bytes / 1024 / 1024).toFixed(1)
-const fmtKb = (bytes) => (bytes >= 1024 * 1024 ? `${fmtMb(bytes)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)
+const fmtKb = (bytes) => (bytes >= 1024 * 1024 ? `${fmtMb(bytes)} MB` : bytes === 0 ? "0 KB" : `${Math.max(1, Math.round(bytes / 1024))} KB`)
 
 function FileIcon() {
   return (
