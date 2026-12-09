@@ -65,10 +65,18 @@ async function analyze(jdIn, cvIn) {
     return { ok: false, ms: Date.now() - t, error: e.message }
   }
 }
+// Same JD × CV pair → reuse earlier answers instead of calling the API again.
+const cache = new Map()
+let apiCalls = 0
 async function runN(jdIn, cvIn, n = RUNS) {
-  const out = []
-  for (let i = 0; i < n; i++) out.push(await analyze(jdIn, cvIn))
-  return out
+  const key = `${jdIn.label}|${cvIn.label}`
+  const list = cache.get(key) || []
+  while (list.length < n) {
+    apiCalls++
+    list.push(await analyze(jdIn, cvIn))
+  }
+  cache.set(key, list)
+  return list.slice(0, n)
 }
 const scores = (runs) => runs.filter((r) => r.ok).map((r) => r.fit_score)
 const median = (xs) => {
@@ -222,4 +230,4 @@ const md = [
   ...results.map((r) => `| ${r.id} | ${r.pass ? '✅' : '❌'} | ${r.detail} | ${r.v13 ? '✅' : '❌'} | ${r.v14 ? '✅' : '❌'} | ${r.v15 ? '✅' : '❌'} |`),
 ]
 fs.writeFileSync('value-test-results.md', md.join('\n') + '\n')
-console.log(`\n${results.filter((r) => r.pass).length}/${results.length} ca đạt. Xem value-test-results.md`)
+console.log(`\n${results.filter((r) => r.pass).length}/${results.length} ca đạt. ${apiCalls} lần gọi API. Xem value-test-results.md`)
