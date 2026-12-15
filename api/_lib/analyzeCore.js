@@ -322,6 +322,7 @@ export async function runAnalysis(body) {
     jdTextReady.then((text) => extractRequirements(client, text)),
     body.profileMode === 'image' ? transcribeImages(client, body.profileImages, 'profile') : body.profileText,
   ])
+  const wasImage = { jd: body.jdMode === 'image', profile: body.profileMode === 'image' }
   body = { ...body, jdMode: 'text', jdText, jdImages: [], profileMode: 'text', profileText, profileImages: [] }
 
   console.log('[analyzeCore] Starting analysis:', {
@@ -371,7 +372,13 @@ export async function runAnalysis(body) {
   // from Vercel function logs, instead of only when parsing happens to fail.
   console.log(`[analyzeCore] Raw response text (length=${textBlock.text.length}):`, textBlock.text)
 
-  return scoreFromRequirements(alignToRequirements(extractJson(textBlock.text), fixedRequirements))
+  const scored = scoreFromRequirements(alignToRequirements(extractJson(textBlock.text), fixedRequirements))
+  // Return the transcript of image inputs so the "copy to optimize" prompt can
+  // include real text instead of a placeholder.
+  return {
+    ...scored,
+    source_texts: { jd: wasImage.jd ? jdText : '', profile: wasImage.profile ? profileText : '' },
+  }
 }
 
 // The score is computed from the requirement table instead of being an
