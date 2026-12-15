@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { track } from '../lib/analytics'
 
 const DECISION_CLASS = {
   Apply: 'decision-apply',
@@ -40,11 +41,13 @@ function FitScoreArc({ fitScore, decision }) {
 }
 
 function buildCopyText({ result, jdMode, jdText, profileMode, profileText }) {
-  const jdSection = jdMode === 'image' ? '[JD được cung cấp dưới dạng ảnh]' : jdText
-  const profileSection = profileMode === 'image' ? '[Profile được cung cấp dưới dạng ảnh CV nhiều trang]' : profileText
+  // For image inputs the API returns the transcribed text (result.source_texts).
+  const jdSection = jdMode === 'image' ? result.source_texts?.jd || '[Không đọc được JD từ ảnh]' : jdText
+  const profileSection =
+    profileMode === 'image' ? result.source_texts?.profile || '[Không đọc được CV từ ảnh]' : profileText
 
   const requirementsText = result.requirements
-    .map((r) => `- ${r.fit} ${r.item}${r.note ? ` — ${r.note}` : ''}`)
+    .map((r) => `- [${r.priority || 'must'}] ${r.fit} ${r.item}${r.note ? ` — ${r.note}` : ''}`)
     .join('\n')
 
   const strengthsText = result.strengths_to_highlight
@@ -53,31 +56,39 @@ function buildCopyText({ result, jdMode, jdText, profileMode, profileText }) {
 
   const gapsText = result.gaps.map((g) => `- ${g.gap} (Gợi ý: ${g.quick_action})`).join('\n')
 
-  return `=== Job Description ===
+  return `Bạn là chuyên gia tuyển dụng và viết CV. Hãy cập nhật CV của tôi để phù hợp với JD dưới đây.
+
+# INPUT
+## JD
 ${jdSection}
 
-=== Profile ===
+## CV hiện tại
 ${profileSection}
 
-=== Kết quả phân tích ===
-Fit score: ${result.fit_score}%
-Quyết định: ${result.decision}
+## Phân tích Fit Check (fit ${result.fit_score}%, ${result.decision})
 Lý do: ${result.score_reasoning}
 
-Chi tiết yêu cầu:
+Yêu cầu của JD ([must] = bắt buộc, [nice] = lợi thế; ✅ đáp ứng, ⚠️ một phần, ❌ chưa):
 ${requirementsText}
-
-Chân dung ứng viên lý tưởng:
-${result.ideal_candidate}
 
 Điểm mạnh nên nhấn mạnh:
 ${strengthsText}
 
-Gaps chính:
+Gap cần xử lý:
 ${gapsText}
 
----
-Hãy tối ưu CV của tôi dựa trên phân tích sau:`
+# QUY TẮC BẮT BUỘC
+1. Chỉ dùng sự thật có trong CV. KHÔNG bịa kinh nghiệm, số liệu, công cụ hay chức danh.
+2. Với yêu cầu ❌/⚠️: nếu CV có bằng chứng liên quan thì viết lại để làm rõ. Nếu thật sự không có thì KHÔNG thêm vào CV, đưa vào mục "Gap thật sự" và hỏi tôi.
+3. Ưu tiên yêu cầu [must] trước [nice].
+4. Dùng từ khóa của JD một cách tự nhiên (thân thiện ATS), không nhồi từ khóa.
+5. Giữ cấu trúc và thứ tự CV gốc. Mỗi bullet: hành động + kết quả đo được (chỉ dùng số liệu có trong CV gốc); tối đa 25 từ (khoảng 1–2 dòng), 1 ý duy nhất; bắt đầu bằng động từ hành động; mỗi vị trí công việc tối đa 5 bullet.
+6. Viết CV bằng ngôn ngữ của JD.
+
+# OUTPUT (theo đúng thứ tự)
+A. CV hoàn chỉnh đã cập nhật.
+B. "Gap thật sự": yêu cầu mà CV không có bằng chứng, kèm câu hỏi để tôi bổ sung nếu có.
+C. Tối đa 3 gợi ý ngắn để chuẩn bị phỏng vấn cho các gap còn lại.`
 }
 
 function ResultsSection({ loading, error, result, jdMode, jdText, profileMode, profileText }) {
@@ -85,12 +96,20 @@ function ResultsSection({ loading, error, result, jdMode, jdText, profileMode, p
 
   async function handleCopy() {
     const text = buildCopyText({ result, jdMode, jdText, profileMode, profileText })
+    const props = {
+      decision: result.decision,
+      fit_score: result.fit_score,
+      jd_mode: jdMode,
+      cv_mode: profileMode,
+    }
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
+      track('optimize_copy_clicked', { ...props, copy_success: true })
     } catch {
       setCopied(false)
+      track('optimize_copy_clicked', { ...props, copy_success: false })
     }
   }
 

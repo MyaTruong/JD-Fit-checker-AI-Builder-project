@@ -27,6 +27,7 @@ Every event carries `session_id`; field events carry `field` (jd | cv).
 - Input: `input_added`, `input_replaced`, `undo_clicked`, `upload_started`, `extract_success`, `extract_failed`, `extracted_text_edited`, `image_removed`, `image_reordered`
 - Errors: `error_shown`, `error_more_opened`, `error_action_clicked`, `error_resolved`
 - Analyze: `analyze_clicked`, `analysis_completed`, `analysis_failed`
+- Next step: `optimize_copy_clicked` (decision, fit_score, jd_mode, cv_mode, copy_success)
 
 Where events go:
 1. Browser console (`[analytics]`), for local checks.
