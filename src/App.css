@@ -919,3 +919,10 @@ button:focus-visible {
     font-size: 14px;
   }
 }
+
+.app-footer {
+  margin-top: var(--space-4);
+  font-size: 13px;
+  color: var(--color-text-muted, #6b7280);
+  text-align: center;
+}

@@ -39,6 +39,38 @@ function getSessionId() {
   }
 }
 
+// Page context, so PostHog can split traffic by source (e.g. one UTM per
+// Facebook group). We send the URL without its query string and only keep the
+// utm_* values. UTM values are saved for the session, so later events in the
+// same visit still carry the source after the user navigates.
+function getContext() {
+  const ctx = {}
+  try {
+    ctx.$current_url = location.origin + location.pathname
+    if (document.referrer) ctx.$referrer = document.referrer.split('?')[0].slice(0, 200)
+    const params = new URLSearchParams(location.search)
+    let utm = {}
+    try {
+      utm = JSON.parse(sessionStorage.getItem('fitcheck_utm') || '{}')
+    } catch {
+      // ignore
+    }
+    for (const k of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']) {
+      const v = params.get(k)
+      if (v) utm[k] = v.slice(0, 100)
+    }
+    try {
+      sessionStorage.setItem('fitcheck_utm', JSON.stringify(utm))
+    } catch {
+      // ignore
+    }
+    Object.assign(ctx, utm)
+  } catch {
+    // ignore
+  }
+  return ctx
+}
+
 function send(url, body) {
   try {
     const json = JSON.stringify(body)
@@ -57,7 +89,7 @@ function send(url, body) {
 export function track(event, props = {}) {
   try {
     const session_id = getSessionId()
-    const payload = { ...props, session_id }
+    const payload = { ...getContext(), ...props, session_id }
     const timestamp = new Date().toISOString()
 
     console.log(`[analytics] ${event}`, payload)
