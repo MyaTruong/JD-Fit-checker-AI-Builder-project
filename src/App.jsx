@@ -10,6 +10,8 @@ import './App.css'
 
 const TOAST_MS = 5000
 
+let appOpenedSent = false
+
 // F17: a long analysis should never look frozen.
 const LOADING_STEPS = [
   { after: 0, text: 'Đang đọc JD và CV…' },
@@ -39,6 +41,13 @@ function App() {
     toastTimer.current = setTimeout(() => setToast((t) => (t?.id === id ? null : t)), TOAST_MS)
   }, [])
   useEffect(() => () => clearTimeout(toastTimer.current), [])
+
+  // Top of the funnel: one event per page load (guard against StrictMode double run).
+  useEffect(() => {
+    if (appOpenedSent) return
+    appOpenedSent = true
+    track('app_opened', { viewport: window.innerWidth < 640 ? 'mobile' : 'desktop' })
+  }, [])
 
   const jd = useInputField('jd', { showToast })
   const cv = useInputField('cv', { showToast })
@@ -193,6 +202,11 @@ function App() {
           profileText={cv.state.text}
         />
       </main>
+
+      <footer className="app-footer">
+        Fitcheck ghi nhận số liệu sử dụng ẩn danh (ví dụ: bước bạn đã làm, loại file). JD và CV của bạn chỉ được gửi tới AI để
+        phân tích, không gửi vào công cụ thống kê.
+      </footer>
 
       {toast && (
         <div className="toast" role="status">
