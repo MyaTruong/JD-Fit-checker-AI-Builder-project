@@ -184,8 +184,9 @@ function ResultsSection({ loading, error, result, jdMode, jdText, profileMode, p
           {(result.decision === 'Apply' || result.decision === 'Consider') && (
             <div className="copy-block">
               <button type="button" className="copy-button" onClick={handleCopy}>
-                {copied ? 'Đã copy!' : 'Copy để tối ưu CV'}
+                {copied ? 'Đã copy!' : 'Copy prompt tối ưu CV'}
               </button>
+              <span className="hint-text">Dán vào ChatGPT hoặc Claude</span>
             </div>
           )}
         </div>
